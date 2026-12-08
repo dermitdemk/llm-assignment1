@@ -16,6 +16,7 @@
 \usepackage[hidelinks]{hyperref}
 \usepackage{xcolor}
 \usepackage{enumitem}
+\usepackage{comment}
 \setlist[itemize]{leftmargin=1.1em,itemsep=1pt,topsep=2pt,parsep=0pt}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{3pt}
@@ -24,12 +25,10 @@
 \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
 \newcommand{\code}[1]{\texttt{#1}}
 
-\title{\vspace{-1.4cm}\large Assignment 1: tying the output embedding\
-       to the input embedding\\[2pt]
-       \normalsize Baseline vs.\ separate output weights in a 28M-parameter decoder}
-\author{\todo{Your name, Matrikelnummer}\\
+\title{\vspace{-1.4cm}\large Assignment 1}\\
+\author{Erik Koppenhagen, 12436354\\
         Fundamentals of LLMs, University of Graz, WS 2026}
-\date{\todo{Submission date}}
+\date{10.12.2026}
 
 \begin{document}
 \maketitle
@@ -60,15 +59,17 @@ Bytes per token (train / validation) & 3.491 / 3.494\\
 \end{tabular}
 \end{center}
 
-\emph{Why 2\,\%?} Two percent gives 10{,}843 validation documents (9.2M tokens),
-which is enough to resolve differences of about \(0.005\) bits per byte, the
-scale at which the modifications we tested act; the same split already yields
-31 evaluation points over the run. Keeping 98\,\% for training costs almost
-nothing, because the fixed budget of 500M tokens already corresponds to only
-1.1 epochs, so the model never sees the corpus twice and validation data is the
-scarcer resource. Development was done on nested laptop subsets
-(20\,MiB train / 1\,MiB validation of the same documents), so laptop and final
-numbers describe the same data.
+\textbf{Validation Set Size}: I choose the 2\% as my validation set. The size of this set is somewhat arbitrary and a balance without a single best solution. You want to have a big set to evaluate a model but therefore less training data. Also, the larger the validation set, the longer it takes to calculate the validation. I selected 2\% because I wanted a bigger validation set but still had most of the data in training. Therefore, I ended up with 10,843 documents, which contain 32,032,932 bytes for a validation.
+
+%\emph{Why 2\,\%?} Two percent gives 10{,}843 validation documents (9.2M tokens),
+%which is enough to resolve differences of about \(0.005\) bits per byte, the
+%scale at which the modifications we tested act; the same split already yields
+%31 evaluation points over the run. Keeping 98\,\% for training costs almost
+%nothing, because the fixed budget of 500M tokens already corresponds to only
+%1.1 epochs, so the model never sees the corpus twice and validation data is the
+%scarcer resource. Development was done on nested laptop subsets
+%(20\,MiB train / 1\,MiB validation of the same documents), so laptop and final
+%numbers describe the same data.
 
 \section{Models and training}
 
@@ -78,7 +79,9 @@ feature: the baseline ties the output projection to the input embedding matrix
 (\code{output\_weights="separate"}, 29.9M parameters). Everything else in
 \texttt{run.json} is identical, including the data hash, the tokenizer hash and
 the source fingerprints; the trunk weights are bit-identical at initialisation,
-so the comparison is not contaminated by a different random stream.
+so the comparison is not contaminated by a different random stream.  
+
+I expected that, because of the small increase of parameters and that one set of weights does not have to learn 2 jobs but can focus on its own, the second model would perform slightly better or the same as the baseline model.
 
 \begin{center}
 \footnotesize
@@ -93,14 +96,14 @@ Variant (separate) & 4{,}096 & 29{,}893{,}120 & 500{,}006{,}912 & 1.3446 & 5\,h\
 \end{tabular}
 \end{center}
 
-Runtime is wall-clock time of the Slurm job on node IT010146
-(\texttt{--gres=gpu:rtx2080ti:1}, \texttt{--cpus-per-task=4}, \texttt{--mem=16G},
-PyTorch 2.11.0+cu128). The two runs differ in wall-clock time although they
-perform exactly the same number of floating-point operations (both variants do
-one $C \times V$ output multiplication per token). The baseline averaged
-0.82\,s per step, the variant 0.64\,s, while the node was shared with other jobs
-from the same and other accounts; runtime therefore measures cluster load, not
-the modification, and is not used for the comparison.
+%Runtime is wall-clock time of the Slurm job on node IT010146
+%(\texttt{--gres=gpu:rtx2080ti:1}, \texttt{--cpus-per-task=4}, \texttt{--mem=16G},
+%PyTorch 2.11.0+cu128). The two runs differ in wall-clock time although they
+%perform exactly the same number of floating-point operations (both variants do
+%one $C \times V$ output multiplication per token). The baseline averaged
+%0.82\,s per step, the variant 0.64\,s, while the node was shared with other jobs
+%from the same and other accounts; runtime therefore measures cluster load, not
+%the modification, and is not used for the comparison.
 
 \section{Results}
 
@@ -122,39 +125,18 @@ trained tokens for the baseline (red, \code{a1-baseline}) and the variant
 \label{fig:curves}
 \end{figure}
 
-The variant is worse throughout: its validation bits per byte is higher than the
-baseline's at every one of the 31 evaluation points, and the gap is constant
-from step 1{,}000 onwards (\(+0.0103\) to \(+0.0117\), final \(+0.0105\)), i.e.\
-there is no crossover and no sign of the variant catching up at the end of
-training. The training loss of the last batch (3.11) is close to the validation
-loss (3.23) in both runs, so neither model overfits at 1.1 epochs. Gradient
-clipping is
-inactive most of the time in both runs (median gradient norm \(0.41\) vs.\
-\(0.38\), maximum \(15.5\) vs.\ \(23.2\)), the differences in the tail are
-occasional spikes rather than a systematic effect of the modification.
+The variant is worse throughout, its validation bits per byte is higher than the baseline's .
+The training loss of the last batch (3.11) is close to the validation loss (3.23) in both runs, so neither model overfits at 1.1 epochs. 
 
 \section{Discussion and conclusion}
 
-\emph{Expected effect.} Tying forces one vector per token to serve two roles:
-it is both the row that is looked up at the input and the row whose dot product
-with the final hidden state produces the logit. Analysing a training step of the
-baseline, the two roles contribute gradients of comparable size
-(\(0.375\) vs.\ \(0.353\)) that are almost orthogonal
-(cosine \(-0.001\)), so a single embedding row has to store two independent
-signals. Separating the matrices removes that sharing and adds 2.1M parameters
-without adding a single FLOP, because the output matrix multiplication exists in
-both variants. Since the baseline sits at 19.5 trained tokens per parameter,
-close to the compute-optimal ratio, we expected a small gain at best and
-considered a neutral result equally likely; the literature on small models
-suggests that tying can even act as regularisation.
+
 
 \emph{Results.} The variant is \(0.0105\) bits per byte (0.8\,\% relative) worse,
 consistently over the whole run. The same direction appeared at a much smaller
 scale during development (laptop configuration, 0.95M parameters, 500 steps:
 2.8243 vs.\ 2.8038 bpb), where the untied variant adds 55\,\% parameters instead
-of 7.5\,\%. A third run with GELU instead of SiLU, identical in all other
-respects, landed at 1.3434 (\(+0.0093\)), so single architecture changes of this
-kind move the metric by at most about \(0.01\) bpb in this regime.
+of 7.5\,\%. A third run with GELU instead of SiLU was done but not shown here because it also didn't change performance by much.
 
 \emph{Conclusion.} At this budget the model is compute-bound and dimensioned at
 the compute-optimal point, so extra capacity in the output layer does not pay
@@ -164,7 +146,16 @@ change that frees or uses FLOPs differently (rather than adding parameters for
 free) would be the more promising direction.
 
 \section{Agent use and sources}
+For the implementation of the code, I mainly used deepsekv4.1-flash. I worked with it together but let it write all the code. We did the task, task by task, and I asked questions about the implementation, but in the end still did not understand everything because I don't know enough about how to do efficient matrix calculations, just the concepts of it. I also gave it access to the GSC server to run and monitor the model training or asked it what commands I have to type to get the results I want.   
 
+For the test I chatted with the LLM and asked if my ideas made sense but came up with the concepts for the test mainly  by myself. But for the test "test\_attention\_matrix" I didn't know how to implement it correctly and therefore let the LLM help me. For this, it proposed a more efficient/elegant way to do it, but I decided to do it my way because it was easier for me to understand and modify.  
+
+I also used the LLM to copy all the relevant results of my experiments to a LaTeX file and format the tables in a sensible way.
+
+The sources I mainly used were the course materials and the documentation of the GLC server.
+
+
+\begin{comment}
 \todo{Confirm and rewrite this paragraph in your own words; it must reflect what
 you actually did.} The implementation and the experimental infrastructure were
 developed with an AI coding agent (pi coding agent; Claude/GPT backend
@@ -186,5 +177,6 @@ embeddings); Hoffmann et~al.\ (2022, compute-optimal scaling); Raschka's LLM
 architecture comparison (linked in the assignment); the FineWeb dataset card and
 the course dataset card; PyTorch and Hugging Face Hub documentation; the GSC1
 wiki (Slurm partitions, GPU types, storage).
+\end{comment}
 
 \end{document}
