@@ -221,6 +221,23 @@ python -m pytest assignment1/tests                   # supplied + our three test
 
 ```
 #### test prompt generation
+
+```
+def test_prompt_genetation():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "code"))
+
+    torch.manual_seed(0)
+    model = GPT(Config(vocab_size=32, context=8, layers=1, heads=2, width=16))
+    
+
+    prompt = [1, 5, 7]                
+    count = 2
+    out1 = model.generate(prompt, count=count, temperature=0.0, top_k=0, stop=None)
+    out2 = model.generate(prompt, count=count, temperature=0.0, top_k=0, stop=None)
+    assert len(out1)==len(prompt)+count
+    assert out1==out2
+    assert out1[:len(prompt)] == prompt
+```
 Here the generation of text is tested. Specifically, that the model, if the temperature is set to 0 behaves deterministically and always chooses the word with the highest probability, which makes it repetitious. Furthermore, it tests if the model enforces the length requirement in its answer.  
 This test fails if you change line 228 in hile model.py.
 ```
@@ -228,14 +245,67 @@ for _ in range(count): ## correct version
 for _ in range(count+1): ## wrong version
 
 ```
-In this case the length of the returned answer would be wrong.
+In this case the length of the returned answer would be wrong.  
+
+This test would miss if a mistake in training happened to the model. Also, it does not test if the temperature works if it's != 0. If the model would always predict the word with the highest probability, the test would also pass.
 
 #### Test attention matrix
-This test tests the attention matrix. Specifically, it tests that the attention of the future tokens is all 0 and that all individual attentions are greater than or equal to 0. Also, it tests that the sum of the attention is always 1. This is required because it is supposed to follow the rules of probability.
+```
+def test_attention_matrix(monkeypatch):          # Name der Fixture = Parametername
+       torch.manual_seed(0)
+       model = GPT(Config(vocab_size=32, context=8, layers=1, heads=2, width=16))
+       attn = model.blocks[0].attn                  # das Modul, das wir beobachten
+       B, T, C = 2, 6, 16
+       x = torch.randn(B, T, C)
+
+       seen = {}
+       original = F.softmax                         # VOR dem Patchen merken
+
+       def spy(tensor, dim=None, *args, **kwargs):
+           result = original(tensor, dim=dim, *args, **kwargs)
+           seen["scores"] = tensor.detach().clone()
+           seen["weights"] = result.detach().clone()
+           return result
+
+       monkeypatch.setattr(torch.nn.functional, "softmax", spy)   # kein try/finally nötig
+
+       attn(x, model.cos, model.sin)                # ← dieser Aufruf löst den Spion aus
+
+       w = seen["weights"]                          # [B, H, T, T]
+       #print(w)
+       s = seen["scores"]
+       #print(s)
+
+       for t in w:
+           for m in t:
+            n = len(m)
+            c = 0
+            #print(m)
+            for i in m:
+                    print(i)
+                    
+                    i = list(i)
+                    c+=1
+                    assert (i[c:].count(0)==n-c), "die zukunfgt ist nicht 0"
+                    assert np.mean(np.array(i)>=0)==1
+                    assert math.isclose(sum(i),1,rel_tol=1e-5), f"die summe ist nicht 1 sondern: {sum(i)}"
+
+```
+This test tests the attention matrix. Specifically, it tests that the attention of the future tokens is all 0 and that all individual attentions are greater than or equal to 0. Also, it tests that the sum of the attention is always 1. This is required because it is supposed to follow the rules of probability.  
+
+The test would not catch it if the size of the attention matrix were wrong as long as it sticks to the rules of probability.
 
 #### test make target
+```
+def test_make_target(): 
+    windos = torch.arange(18).reshape(2, 9)
+    inputs, targets = make_targets(windos)
+    assert torch.equal(inputs, windos[:,:-1])
+    assert torch.equal(targets, windos[:,1:])
+```
 This test tests if, in learning, the target of what is supposed to be predicted by the model is correctly selected.
 
+I would say this test almost completely tests the functionality of make winnkow because it basically does the same as the function itself. But if the error is outside the function or the window that gets passed to that function is wrong, the test would not catch that.
 
 
 ---
