@@ -17,7 +17,7 @@
 This repository is the submission of assignment 1 of the course Fundamentals of LLMs .
 It contains the required code to train a model, one baseline and one variant with links to the models on Hugging Face, and the 3 tests with explanations.  
 
-Path to report: `./report/main.pdf`
+Path to report: [`report/main.pdf`](report/main.pdf)
 
 
 | Run | Feature | Parameters | Best validation bpb |
