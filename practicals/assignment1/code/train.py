@@ -10,7 +10,12 @@ def make_targets(windows):
     Return two integer tensors [B, T] on the same device, preserving the
     original token order. See assignment.md for the next-token objective.
     """
-    raise NotImplementedError("TODO 4: make_targets")
+    # Everything except the last token is input; everything except the first is
+    # the token that has to follow it. Slicing keeps dtype, device and order and
+    # needs no copy: inputs[i, t] and targets[i, t] come from the same window.
+    inputs = windows[:, :-1]    # [B, T]   token read at each position
+    targets = windows[:, 1:]    # [B, T]   the token that comes next
+    return inputs, targets
 
 
 def train_step(model, optimizer, x, y, precision_context):
@@ -23,7 +28,26 @@ def train_step(model, optimizer, x, y, precision_context):
     the total norm before clipping. The supplied caller sets the learning rate.
     precision_context is a context manager, including on CPU.
     """
-    raise NotImplementedError("TODO 5: train_step")
+    model.train()                      # training behaviour for every submodule
+    optimizer.zero_grad(set_to_none=True)  # gradients accumulate otherwise
+
+    with precision_context:            # autocast forward (bf16 on GPU)
+        _, loss = model(x, y)
+
+    if not torch.isfinite(loss):
+        raise FloatingPointError(f"training loss is not finite: {loss.item()}")
+
+    loss.backward()
+
+    # One norm over all parameters, clamped to 1.0. The returned value is the
+    # norm *before* clipping, so a log value above 1.0 means clipping happened.
+    grad_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+    if not torch.isfinite(grad_norm):
+        raise FloatingPointError(f"gradient norm is not finite: {grad_norm.item()}")
+
+    optimizer.step()                   # the caller sets the learning rate
+
+    return loss.item(), grad_norm.item()
 
 
 if __name__ == "__main__":

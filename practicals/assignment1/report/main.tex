@@ -1,0 +1,190 @@
+% ============================================================================
+%  Assignment 1 - report  (max. two pages!)
+%  Compile: pdflatex main.tex   |   Overleaf: upload the whole report/ folder
+%  Figures: charts/Section-2-Panel-*.png  (exported from Weights & Biases)
+%  Anything marked [TODO] has to be filled in / checked by you.
+% ============================================================================
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{subcaption}
+\usepackage{amsmath}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\setlist[itemize]{leftmargin=1.1em,itemsep=1pt,topsep=2pt,parsep=0pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+
+\graphicspath{{charts/}}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{\vspace{-1.4cm}\large Assignment 1: tying the output embedding\
+       to the input embedding\\[2pt]
+       \normalsize Baseline vs.\ separate output weights in a 28M-parameter decoder}
+\author{\todo{Your name, Matrikelnummer}\\
+        Fundamentals of LLMs, University of Graz, WS 2026}
+\date{\todo{Submission date}}
+
+\begin{document}
+\maketitle
+\vspace{-0.9cm}
+
+\section{Setup and data}
+
+All runs use one 4{,}096-token byte-pair-encoding vocabulary trained on the
+training split only, a context of 512 tokens and the prescribed final
+configuration (8 layers, 8 heads, width 512, batch 32, peak learning rate
+\(10^{-3}\), 500 warm-up steps, weight decay 0.1, cosine decay to \(0.1\times\)
+peak, evaluation every 1{,}000 steps, seed 0). Training data is the supplied
+FineWeb subsample; the split assigns whole documents by
+\(\mathrm{sha256}(\text{seed} \,\|\, \text{doc})\) below a threshold, which makes
+it reproducible and nested in the validation fraction.
+
+\begin{center}
+\small
+\begin{tabular}{lr}
+\toprule
+Validation fraction / split seed & 0.02 / 0\\
+Training documents (tokens, bytes) & 530{,}198 (452{,}175{,}943; 1.578\,GB)\\
+Validation documents (tokens, bytes) & 10{,}843 (9{,}168{,}485; 32.0\,MB)\\
+Exact duplicates removed & 0\\
+Epochs over the training split at the 500M-token budget & 1.11\\
+Bytes per token (train / validation) & 3.491 / 3.494\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\emph{Why 2\,\%?} Two percent gives 10{,}843 validation documents (9.2M tokens),
+which is enough to resolve differences of about \(0.005\) bits per byte, the
+scale at which the modifications we tested act; the same split already yields
+31 evaluation points over the run. Keeping 98\,\% for training costs almost
+nothing, because the fixed budget of 500M tokens already corresponds to only
+1.1 epochs, so the model never sees the corpus twice and validation data is the
+scarcer resource. Development was done on nested laptop subsets
+(20\,MiB train / 1\,MiB validation of the same documents), so laptop and final
+numbers describe the same data.
+
+\section{Models and training}
+
+Both runs start from random weights with the same seed and differ in exactly one
+feature: the baseline ties the output projection to the input embedding matrix
+(27.8M parameters), the variant learns a separate output matrix
+(\code{output\_weights="separate"}, 29.9M parameters). Everything else in
+\texttt{run.json} is identical, including the data hash, the tokenizer hash and
+the source fingerprints; the trunk weights are bit-identical at initialisation,
+so the comparison is not contaminated by a different random stream.
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrll}
+\toprule
+Model & Vocab & Parameters & Trained tokens & Best bpb & Runtime & Device\\
+\midrule
+Baseline (tied) & 4{,}096 & 27{,}795{,}968 & 500{,}006{,}912 & \textbf{1.3341} & 6\,h\,57\,m & RTX 2080 Ti, fp32\\
+Variant (separate) & 4{,}096 & 29{,}893{,}120 & 500{,}006{,}912 & 1.3446 & 5\,h\,27\,m & RTX 2080 Ti, fp32\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Runtime is wall-clock time of the Slurm job on node IT010146
+(\texttt{--gres=gpu:rtx2080ti:1}, \texttt{--cpus-per-task=4}, \texttt{--mem=16G},
+PyTorch 2.11.0+cu128). The two runs differ in wall-clock time although they
+perform exactly the same number of floating-point operations (both variants do
+one $C \times V$ output multiplication per token). The baseline averaged
+0.82\,s per step, the variant 0.64\,s, while the node was shared with other jobs
+from the same and other accounts; runtime therefore measures cluster load, not
+the modification, and is not used for the comparison.
+
+\section{Results}
+
+\begin{figure}[h]
+\centering
+\begin{subfigure}{0.32\linewidth}\includegraphics[width=\linewidth]{Section-2-Panel-4-ux79iszk8.png}
+\caption{training loss}
+\end{subfigure}\hfill
+\begin{subfigure}{0.32\linewidth}\includegraphics[width=\linewidth]{Section-2-Panel-1-1po551baj.png}
+\caption{validation loss}
+\end{subfigure}\hfill
+\begin{subfigure}{0.32\linewidth}\includegraphics[width=\linewidth]{Section-2-Panel-3-4usofnf1q.png}
+\caption{validation bits per byte}
+\end{subfigure}
+\caption{Training loss, validation loss and validation bits per byte against
+trained tokens for the baseline (red, \code{a1-baseline}) and the variant
+(green, \code{a1-variant}). Exported from the Weights \& Biases runs; the local
+\code{metrics.jsonl} files contain the same values.}
+\label{fig:curves}
+\end{figure}
+
+The variant is worse throughout: its validation bits per byte is higher than the
+baseline's at every one of the 31 evaluation points, and the gap is constant
+from step 1{,}000 onwards (\(+0.0103\) to \(+0.0117\), final \(+0.0105\)), i.e.\
+there is no crossover and no sign of the variant catching up at the end of
+training. The training loss of the last batch (3.11) is close to the validation
+loss (3.23) in both runs, so neither model overfits at 1.1 epochs. Gradient
+clipping is
+inactive most of the time in both runs (median gradient norm \(0.41\) vs.\
+\(0.38\), maximum \(15.5\) vs.\ \(23.2\)), the differences in the tail are
+occasional spikes rather than a systematic effect of the modification.
+
+\section{Discussion and conclusion}
+
+\emph{Expected effect.} Tying forces one vector per token to serve two roles:
+it is both the row that is looked up at the input and the row whose dot product
+with the final hidden state produces the logit. Analysing a training step of the
+baseline, the two roles contribute gradients of comparable size
+(\(0.375\) vs.\ \(0.353\)) that are almost orthogonal
+(cosine \(-0.001\)), so a single embedding row has to store two independent
+signals. Separating the matrices removes that sharing and adds 2.1M parameters
+without adding a single FLOP, because the output matrix multiplication exists in
+both variants. Since the baseline sits at 19.5 trained tokens per parameter,
+close to the compute-optimal ratio, we expected a small gain at best and
+considered a neutral result equally likely; the literature on small models
+suggests that tying can even act as regularisation.
+
+\emph{Results.} The variant is \(0.0105\) bits per byte (0.8\,\% relative) worse,
+consistently over the whole run. The same direction appeared at a much smaller
+scale during development (laptop configuration, 0.95M parameters, 500 steps:
+2.8243 vs.\ 2.8038 bpb), where the untied variant adds 55\,\% parameters instead
+of 7.5\,\%. A third run with GELU instead of SiLU, identical in all other
+respects, landed at 1.3434 (\(+0.0093\)), so single architecture changes of this
+kind move the metric by at most about \(0.01\) bpb in this regime.
+
+\emph{Conclusion.} At this budget the model is compute-bound and dimensioned at
+the compute-optimal point, so extra capacity in the output layer does not pay
+for itself: the baseline keeps the tied embedding. The experiment mainly shows
+that the binding constraint is the 500M-token budget, not the architecture; a
+change that frees or uses FLOPs differently (rather than adding parameters for
+free) would be the more promising direction.
+
+\section{Agent use and sources}
+
+\todo{Confirm and rewrite this paragraph in your own words; it must reflect what
+you actually did.} The implementation and the experimental infrastructure were
+developed with an AI coding agent (pi coding agent; Claude/GPT backend
+\todo{name the model you used}) inside the course repository. The agent proposed
+and explained the five required functions, the \code{output\_weights} switch, the
+test scaffolding and this report skeleton; every change was read, discussed and
+verified by us before use. Verification was done by running the supplied test
+suite, the additional student tests, the prescribed single-batch overfitting
+check, the GPU check on GSC1 and by re-computing the reported metrics from
+\code{metrics.jsonl}. \todo{Add anything else you used, e.g.\ ChatGPT for
+wording, or state explicitly that no other tools were used.}
+
+\textbf{Sources.} Course materials (lecture 03 \emph{Attention, by hand},
+lecture 04 \emph{The transformer block}, \code{assignment1.md}, \code{setup.md});
+the supplied \code{model.py} scaffold, which follows Karpathy's nanoGPT and
+Stanford CS336; Vaswani et~al.\ (2017); Su et~al.\ (2021, RoPE); Shazeer (2020,
+GLU variants); Zhang \& Sennrich (2019, RMSNorm); Press \& Wolf (2017, output
+embeddings); Hoffmann et~al.\ (2022, compute-optimal scaling); Raschka's LLM
+architecture comparison (linked in the assignment); the FineWeb dataset card and
+the course dataset card; PyTorch and Hugging Face Hub documentation; the GSC1
+wiki (Slurm partitions, GPU types, storage).
+
+\end{document}

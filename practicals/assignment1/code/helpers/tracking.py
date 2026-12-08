@@ -7,8 +7,11 @@ class RunTracker:
     def __init__(self, args):
         self.project = getattr(args, "wandb_project", None)
         self.name = getattr(args, "wandb_name", None)
+        self.entity = getattr(args, "wandb_entity", None)
         if self.name and not self.project:
             raise ValueError("--wandb-name requires --wandb-project")
+        if self.entity and not self.project:
+            raise ValueError("--wandb-entity requires --wandb-project")
         self.run = None
         self.wandb = None
         if self.project:
@@ -27,13 +30,15 @@ class RunTracker:
         path = Path(directory) / "wandb-run.json"
         self.run = self.wandb.init(
             project=self.project,
+            entity=self.entity,
             name=self.name or Path(directory).name,
             config=settings,
             dir=str(directory),
         )
         self.run.define_metric("tokens")
         self.run.define_metric("*", step_metric="tokens")
-        path.write_text(json.dumps({"project": self.project, "id": self.run.id}) + "\n")
+        path.write_text(json.dumps({"project": self.project, "entity": self.entity,
+                                    "id": self.run.id}) + "\n")
 
     def log(self, row):
         if self.run is not None:

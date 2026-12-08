@@ -4,6 +4,12 @@ Winter semester 2026/27 · Uni Graz · [Course registration](https://online.uni-
 
 Slides: https://ruggsea.github.io/fundamentals-of-llms-course/
 
+> **Assignment 1 hand-in (dermitdemk).** Report, implementation, the three student
+> tests, the bug demonstration and the upload receipt are in
+> [`practicals/assignment1/`](practicals/assignment1/README.md). The trained models
+> are on [Hugging Face](https://huggingface.co/dermitdemk/llm-assignment1)
+> (revision `3b5d2248521012ab68f2bf9e32e3b11c2633ad5e`).
+
 ## Overview
 
 Build, train and evaluate a language model, from n-grams to transformers. The course covers tokenization, attention, training data, inference, post-training, reasoning and tool use. Two individual projects put this into practice.

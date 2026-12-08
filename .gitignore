@@ -1,1 +1,4 @@
 .DS_Store
+
+# agent session exports must never be published
+pi-session-*.html

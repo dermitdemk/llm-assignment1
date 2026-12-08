@@ -21,7 +21,8 @@ from helpers.tracking import RunTracker
 
 DEFAULTS = dict(steps=1000, batch_size=16, lr=3e-3, warmup=50,
                 weight_decay=0.1, eval_every=100, seed=0, context=128,
-                layers=4, heads=4, width=128, activation="silu")
+                layers=4, heads=4, width=128, activation="silu",
+                output_weights="tied")
 
 
 def select_device(request):
@@ -145,7 +146,8 @@ def _run_training(args, make_targets, train_step, tracker):
         raise ValueError("Training split must exceed context length; validation needs at least two tokens")
     torch.manual_seed(config["seed"])
     model_config = Config(vocab_size=meta["vocab_size"], **{
-        key: config[key] for key in ("context", "layers", "heads", "width", "activation")})
+        key: config[key] for key in ("context", "layers", "heads", "width", "activation",
+                                     "output_weights")})
     model = GPT(model_config).to(device)
     optimizer = torch.optim.AdamW([
         {"params": [p for p in model.parameters() if p.ndim >= 2], "weight_decay": config["weight_decay"]},
@@ -233,6 +235,7 @@ def parser():
     result.add_argument("--precision", choices=("float32", "bfloat16"))
     result.add_argument("--threads", type=int, default=4)
     result.add_argument("--wandb-project", help="Optional Weights & Biases project; local logs are always saved")
+    result.add_argument("--wandb-entity", help="Optional Weights & Biases entity or team for the run")
     result.add_argument("--wandb-name", help="Optional display name for the W&B run")
     for key, default in DEFAULTS.items():
         result.add_argument("--" + key.replace("_", "-"), type=type(default), default=None)
