@@ -61,7 +61,6 @@ practicals/
     assignment.md, submission.md
     report/
       main.tex             the two-page report
-      test-explanations.tex  test explanations + bug demonstration
       charts/              figures exported from Weights & Biases
       README.md            how to compile / upload the report
     data/                  not in git: splits and encoded token files
