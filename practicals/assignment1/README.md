@@ -1,20 +1,10 @@
-<!--
-  Hand-in README for assignment 1.
-  Every section carries an HTML comment naming the requirement it satisfies.
-  HTML comments are invisible in the rendered view but visible when editing.
-  NOTE: this file sits in practicals/assignment1/. If you hand in this whole
-  repository, either make this file the top-level README.md or add a short
-  pointer at the very top of the course README.md.
--->
+
 
 # Assignment 1 — a 28M-parameter decoder, tied vs. separate output weights
 
-<!-- ANFORDERUNG (assignment.md §Submission): "Hand in one GitHub repository
-     containing your report, source code, commands, tests and bug demonstration.
-     Its README must explain how to run the code and link to the uploaded models."
-     -> Diese README nennt alle Bestandteile, die Befehle und den Modell-Link. -->
 
-This repository is the submission of assignment 1 of the course Fundamentals of LLMs .
+
+This repository is the submission of assignment 1 of the course Fundamentals of LLMs.
 It contains the required code to train a model, one baseline and one variant with links to the models on Hugging Face, and the 3 tests with explanations.  
 
 Path to report: [`report/main.pdf`](report/main.pdf)
@@ -31,14 +21,7 @@ Path to report: [`report/main.pdf`](report/main.pdf)
 
 ## 1. Trained models (Hugging Face)
 
-<!-- ANFORDERUNG (assignment.md §Submission): "Include the Hugging Face repository
-     link, full revision ID and upload receipt (a1-receipt.json) in your GitHub
-     repository. The revision ID identifies the exact uploaded version to grade."
-     ANFORDERUNG (submission.md §5): "In the repository README, explain how to run
-     the code and include the Hugging Face repository link and full revision ID
-     from the receipt."
-     ANFORDERUNG: "Keep the checkpoint files on Hugging Face rather than committing
-     them to GitHub." -> runs/ und data/ sind in .gitignore, hier nur der Link. -->
+
 
 | | |
 |---|---|
@@ -65,8 +48,7 @@ live on Hugging Face only.
 
 ## 2. Repository layout
 
-<!-- ANFORDERUNG (assignment.md §Files and report): "Source code and commands to
-     run it." -> Abschnitt 4/5 unten. -->
+
 
 ```
 practicals/
@@ -94,8 +76,7 @@ below and is excluded from git (`.gitignore`).
 
 ## 3. Environment
 
-<!-- ANFORDERUNG (assignment.md §Files and report): "Source code and commands to
-     run it." -->
+
 
 Python 3.12, PyTorch, `numpy`, `pytest`, `tokenizers`, `huggingface_hub`,
 `matplotlib` (see `assignment1/code/requirements.txt`). Two environments are used
@@ -120,8 +101,7 @@ recorded in `runs/<run>/environment.txt` and `run.json`.
 
 ## 4. Data preparation
 
-<!-- ANFORDERUNG (assignment.md §Files and report): "Source code and commands to
-     run it." -->
+
 
 ```sh
 # 1. download the supplied FineWeb subsample (1.6 GB, no login required)
@@ -155,8 +135,7 @@ Split summary (from `data/a1/splits/split.json`): 530,198 training documents
 
 ## 5. Training
 
-<!-- ANFORDERUNG (assignment.md §Files and report): "Source code and commands to
-     run it." -->
+
 
 Local development run:
 
@@ -192,8 +171,7 @@ tail -1 runs/a1-baseline/metrics.jsonl
 
 ## 6. Evaluation, plots and generation
 
-<!-- ANFORDERUNG (assignment.md §Files and report): "Source code and commands to
-     run it." plus the required "training and validation loss plots". -->
+
 
 ```sh
 # validation bits per byte on arbitrary text (held-out evaluation)
@@ -211,12 +189,7 @@ python assignment1/code/tools.py generate runs/a1-baseline/best.pt \
 
 ## 7. Tests and bug demonstration
 
-<!-- ANFORDERUNG (assignment.md §Tests): "Add three tests to
-     assignment1/tests/test_student.py ... For each test, describe a bug it
-     catches and something it would miss. For one test, demonstrate that it
-     catches a bug ... Submit the corrected code, the bug's code change and both
-     test outputs."
-     ANFORDERUNG (assignment.md §Submission): "tests and bug demonstration". -->
+
 
 ```sh
 python -m pytest assignment1/tests                   # supplied + our three tests
@@ -241,7 +214,7 @@ def test_prompt_genetation():
     assert out1[:len(prompt)] == prompt
 ```
 Here the generation of text is tested. Specifically, that the model, if the temperature is set to 0 behaves deterministically and always chooses the word with the highest probability, which makes it repetitious. Furthermore, it tests if the model enforces the length requirement in its answer.  
-This test fails if you change line 228 in hile model.py.
+This test fails if you change line 228 in file model.py.
 ```
 for _ in range(count): ## correct version
 for _ in range(count+1): ## wrong version
@@ -307,33 +280,18 @@ def test_make_target():
 ```
 This test tests if, in learning, the target of what is supposed to be predicted by the model is correctly selected.
 
-I would say this test almost completely tests the functionality of make winnkow because it basically does the same as the function itself. But if the error is outside the function or the window that gets passed to that function is wrong, the test would not catch that.
+I would say this test almost completely tests the functionality of make_targets because it basically does the same as the function itself. But if the error is outside the function or the window that gets passed to that function is wrong, the test would not catch that.
 
 
 ---
 
 ## 8. Report and figures
 
-<!-- ANFORDERUNG (assignment.md §Files and report): "Report of at most two pages,
-     containing: ... Test explanations may go in separate files outside the page
-     limit." -->
 
 [`report/main.tex`](report/main.tex) is the two-page report (compile with
 `pdflatex main.tex`, or upload `report/` to Overleaf). It contains the required
 loss plots, the parameter/token/bpb/runtime table, the split description with the
 justification of the validation size, the expected effect and conclusion, and the
-agent-use statement. [`report/test-explanations.tex`](report/test-explanations.tex)
-holds the test explanations and the bug demonstration, which are allowed outside
-the page limit.
+agent-use statement.
 
 ---
-
-
-<!-- ANFORDERUNG-CHECKLISTE (zum Löschen vor der Abgabe, oder als Nachweis lassen):
-     [x] source code + commands      -> Abschnitte 2-6
-     [x] three tests + explanations  -> Abschnitt 7 + report/test-explanations.tex
-     [x] bug demonstration           -> Abschnitt 7 + report/test-explanations.tex §5
-     [x] both checkpoints, tokenizer, settings, logs on Hugging Face -> Abschnitt 1
-     [x] HF link, full revision ID, receipt in the GitHub repository -> Abschnitt 1
-     [x] report of at most two pages -> Abschnitt 8
--->
